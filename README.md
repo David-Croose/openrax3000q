@@ -15,22 +15,22 @@ git clone https://github.com/David-Croose/openrax3000q
 cd openrax3000q
 
 # 下载和安装openwrt、本仓库自有代码
+wget https://github.com/David-Croose/openrax3000q/releases/download/v1.0.0/dl.tar.bz2
+wget https://github.com/David-Croose/openrax3000q/releases/download/v1.0.0/feeds_orig.tar.bz2
+tar -xf feeds_orig.tar.bz2
+tar -xf dl.tar.bz2
+
 ./scripts/feeds update -a
-./prepare.sh
-./scripts/feeds update -a -i
 ./scripts/feeds install -a
+./prepare.sh
+
 cp .config_rax3000q .config
 
 # 配置（可选）
 make menuconfig
 
-# 下载代码
-wget <本仓库的release的dl.tar.bz2>
-tar -xf /path/to/dl.tar.bz2 -C .
 make -j16 download
-
-# 编译
-make -j$(nproc)
+make -j
 ```
 
 ## 怎样升级
