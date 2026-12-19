@@ -1,0 +1,66 @@
+#!/bin/sh /etc/rc.common
+# Assign a stable per-device random Ethernet MAC on first boot.
+# The generated addresses are stored in /etc/config/macaddr, which survives
+# reboots and sysupgrade (a factory reset regenerates them).
+
+START=18
+
+MAC_CONFIG=macaddr
+MAC_FILE=/etc/config/macaddr
+
+gen_mac() {
+	local mac
+
+	while :; do
+		set -- $(hexdump -v -n 5 -e '5/1 "%02x "' /dev/urandom)
+		[ -n "$5" ] || continue
+		mac="02:$1:$2:$3:$4:$5"
+		echo "$mac"
+		return 0
+	done
+}
+
+set_iface_mac() {
+	local iface="$1"
+	local mac="$2"
+
+	[ -e "/sys/class/net/$iface" ] || return 0
+	ip link set dev "$iface" down 2>/dev/null
+	ip link set dev "$iface" address "$mac"
+}
+
+start() {
+	local mac0 mac1 changed=0
+
+	if [ ! -f "$MAC_FILE" ]; then
+		mkdir -p /etc/config
+		: > "$MAC_FILE"
+	fi
+
+	mac0=$(uci -q get "$MAC_CONFIG.eth0.macaddr")
+	mac1=$(uci -q get "$MAC_CONFIG.eth1.macaddr")
+
+	if [ -z "$mac0" ]; then
+		mac0=$(gen_mac)
+		uci -q set "$MAC_CONFIG.eth0=eth0"
+		uci -q set "$MAC_CONFIG.eth0.macaddr=$mac0"
+		changed=1
+	fi
+
+	if [ -z "$mac1" ]; then
+		mac1=$(gen_mac)
+		while [ "$mac1" = "$mac0" ]; do
+			mac1=$(gen_mac)
+		done
+		uci -q set "$MAC_CONFIG.eth1=eth1"
+		uci -q set "$MAC_CONFIG.eth1.macaddr=$mac1"
+		changed=1
+	fi
+
+	if [ "$changed" = "1" ]; then
+		uci -q commit "$MAC_CONFIG"
+	fi
+
+	set_iface_mac eth0 "$mac0"
+	set_iface_mac eth1 "$mac1"
+}
