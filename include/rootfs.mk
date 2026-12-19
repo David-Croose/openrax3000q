@@ -66,6 +66,11 @@ define prepare_rootfs
 	fi)
 	@mkdir -p $(1)/etc/rc.d
 	@mkdir -p $(1)/var/lock
+	@mkdir -p $(1)/etc
+	@printf 'BUILD_TIME=%s\nGIT_HASH=%s\n' \
+		"$$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')" \
+		"$$(git -C '$(TOPDIR)' rev-parse --short=8 HEAD 2>/dev/null || echo unknown)" \
+		> $(1)/etc/buildinfo
 	@( \
 		cd $(1); \
 		for script in ./usr/lib/opkg/info/*.postinst; do \
