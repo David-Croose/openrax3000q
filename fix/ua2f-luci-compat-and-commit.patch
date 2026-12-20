@@ -1,0 +1,26 @@
+diff --git a/luci-app-ua2f/Makefile b/luci-app-ua2f/Makefile
+index 20e1ab5..37d8c3f 100644
+--- a/luci-app-ua2f/Makefile
++++ b/luci-app-ua2f/Makefile
+@@ -12,7 +12,7 @@ define Package/luci-app-ua2f
+ 	SECTION:=luci
+ 	CATEGORY:=LuCI
+ 	SUBMENU:=3. Applications
+-	DEPENDS:=+ua2f
++	DEPENDS:=+ua2f +luci-base +luci-compat
+ 	TITLE:=file transfer tool
+ 	PKGARCH:=all
+ endef
+diff --git a/luci-app-ua2f/model/cbi/autoua2f.lua b/luci-app-ua2f/model/cbi/autoua2f.lua
+index d660331..371cf1d 100644
+--- a/luci-app-ua2f/model/cbi/autoua2f.lua
++++ b/luci-app-ua2f/model/cbi/autoua2f.lua
+@@ -30,6 +30,8 @@ o6 = e:option(Value, "Custom_UA", translate("自定义用户代理"), translate(
+ o6.default = "Mozilla/5.0 (Window NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/555.66"
+ 
+ m.on_commit = function(self)
++    -- Commit the staged config first; LuCI 23 defers uci apply until after on_commit.
++    self.uci:commit(self.config)
+     luci.sys.call("/etc/init.d/autoua2f start")
+ end
+ 

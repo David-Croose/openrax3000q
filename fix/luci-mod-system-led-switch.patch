@@ -1,0 +1,330 @@
+diff --git a/modules/luci-mod-system/htdocs/luci-static/resources/view/system/leds.js b/modules/luci-mod-system/htdocs/luci-static/resources/view/system/leds.js
+index 23feebc005..b10bc8b2e7 100644
+--- a/modules/luci-mod-system/htdocs/luci-static/resources/view/system/leds.js
++++ b/modules/luci-mod-system/htdocs/luci-static/resources/view/system/leds.js
+@@ -1,121 +1,81 @@
+ 'use strict';
+ 'require view';
+-'require uci';
+-'require rpc';
+-'require form';
+ 'require fs';
++'require ui';
+ 
+-var callLeds = rpc.declare({
+-	object: 'luci',
+-	method: 'getLEDs',
+-	expect: { '': {} }
+-});
+-
+-return view.extend({
+-	load: function() {
+-		return Promise.all([
+-			callLeds(),
+-			L.resolveDefault(fs.list('/www' + L.resource('view/system/led-trigger')), [])
+-		]).then(function(data) {
+-			var plugins = data[1];
+-			var tasks = [];
+-
+-			for (var i = 0; i < plugins.length; i++) {
+-				var m = plugins[i].name.match(/^(.+)\.js$/);
++var switchInput = null;
++var statusNode = null;
+ 
+-				if (plugins[i].type != 'file' || m == null)
+-					continue;
++function setStatus(enabled) {
++	if (statusNode)
++		statusNode.textContent = enabled ? '当前状态：已开启' : '当前状态：已关闭';
++}
+ 
+-				tasks.push(L.require('view.system.led-trigger.' + m[1]).then(L.bind(function(name){
+-					return L.resolveDefault(L.require('view.system.led-trigger.' + name)).then(function(form) {
+-						return {
+-							name: name,
+-							form: form,
+-						};
+-					});
+-				}, this, m[1])));
+-			}
++function applyLed(enable) {
++	return fs.exec('/usr/libexec/led-switch', [enable ? 'on' : 'off']);
++}
+ 
+-			return Promise.all(tasks).then(function(plugins) {
+-				var value = {};
+-				value[0] = data[0];
+-				value[1] = plugins;
+-				return value;
+-			});
++return view.extend({
++	load: function() {
++		return fs.exec('/usr/libexec/led-switch', ['status']).then(function(res) {
++			return res && res.code === 0 && (res.stdout || '').trim() === 'on';
++		}).catch(function() {
++			return true;
+ 		});
+ 	},
+ 
+-	render: function(data) {
+-		var m, s, o, triggers = [];
+-		var leds = data[0];
+-		var plugins = data[1];
+-
+-		for (var k in leds)
+-			for (var i = 0; i < leds[k].triggers.length; i++)
+-				triggers[i] = leds[k].triggers[i];
++	handleSwitch: function(ev) {
++		var input = ev.target;
++		var enabled = input.checked;
+ 
+-		m = new form.Map('system',
+-			_('<abbr title="Light Emitting Diode">LED</abbr> Configuration'),
+-			_('Customizes the behaviour of the device <abbr title="Light Emitting Diode">LED</abbr>s if possible.'));
++		input.disabled = true;
+ 
+-		s = m.section(form.GridSection, 'led', '');
+-		s.anonymous = true;
+-		s.addremove = true;
+-		s.sortable = true;
+-		s.addbtntitle = _('Add LED action');
++		return applyLed(enabled).then(function(res) {
++			if (!res || res.code !== 0)
++				throw new Error((res && res.stderr) ? res.stderr : 'led-switch failed');
+ 
+-		s.option(form.Value, 'name', _('Name'));
+-
+-		o = s.option(form.ListValue, 'sysfs', _('<abbr title="Light Emitting Diode">LED</abbr> Name'));
+-		Object.keys(leds).sort().forEach(function(name) {
+-			o.value(name)
++			setStatus(enabled);
++			ui.addNotification(null, E('p', enabled ? '所有 LED 已开启' : '所有 LED 已关闭'), 'info');
++		}).catch(function(err) {
++			input.checked = !enabled;
++			setStatus(!enabled);
++			ui.addNotification(null, E('p', '操作失败：' + (err.message || err)), 'error');
++		}).then(function() {
++			input.disabled = false;
+ 		});
++	},
+ 
+-		o = s.option(form.ListValue, 'trigger', _('Trigger'));
+-		for (var i = 0; i < plugins.length; i++) {
+-			var plugin = plugins[i];
+-
+-			if ( plugin.form.kernel == false )
+-				o.value(plugin.name, plugin.form.trigger);
+-			else
+-				for (var k = 0; k < triggers.length; k++)
+-					if ( plugin.name == triggers[k] )
+-						o.value(plugin.name, plugin.form.trigger);
+-		}
+-
+-		s.addModalOptions = function(s) {
+-			for (var i = 0; i < plugins.length; i++) {
+-				var plugin = plugins[i];
+-				plugin.form.addFormOptions(s);
+-			}
+-
+-			var opts = s.getOption();
+-
+-			var removeIfNoneActive = function(original_remove_fn, section_id) {
+-				var isAnyActive = false;
+-
+-				for (var optname in opts) {
+-					if (opts[optname].ucioption != this.ucioption)
+-						continue;
+-
+-					if (!opts[optname].isActive(section_id))
+-						continue;
+-
+-					isAnyActive = true;
+-					break;
+-				}
+-
+-				if (!isAnyActive)
+-					original_remove_fn.call(this, section_id);
+-			};
++	render: function(enabled) {
++		switchInput = E('input', {
++			'type': 'checkbox',
++			'id': 'led-switch',
++			'checked': enabled ? 'checked' : null,
++			'change': ui.createHandlerFn(this, 'handleSwitch')
++		});
+ 
+-			for (var optname in opts) {
+-				if (!opts[optname].ucioption || optname == opts[optname].ucioption)
+-					continue;
+-				opts[optname].remove = removeIfNoneActive.bind(opts[optname], opts[optname].remove);
+-			}
+-		};
++		statusNode = E('span', { 'style': 'margin-left:12px;' },
++			enabled ? '当前状态：已开启' : '当前状态：已关闭');
++
++		return E('div', { 'class': 'cbi-map' }, [
++			E('h2', { 'name': 'content' }, 'LED 配置'),
++			E('div', { 'class': 'cbi-map-descr' },
++				'控制设备所有 LED 的开关：取消勾选将关闭所有 LED，勾选后恢复。'),
++			E('div', { 'class': 'cbi-section' }, [
++				E('div', { 'class': 'cbi-value' }, [
++					E('label', { 'class': 'cbi-value-title', 'for': 'led-switch' }, 'LED 开关'),
++					E('div', { 'class': 'cbi-value-field' }, [
++						E('label', { 'style': 'cursor:pointer;' }, [
++							switchInput,
++							' 启用设备所有 LED'
++						]),
++						statusNode
++					])
++				])
++			])
++		]);
++	},
+ 
+-		return m.render();
+-	}
++	handleSaveApply: null,
++	handleSave: null,
++	handleReset: null
+ });
+diff --git a/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json b/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json
+index 50c3622ee5..304d1743f9 100644
+--- a/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json
++++ b/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json
+@@ -2,14 +2,22 @@
+ 	"luci-mod-system-config": {
+ 		"description": "Grant access to system configuration",
+ 		"read": {
++			"file": {
++				"/usr/libexec/led-switch": [ "exec" ]
++			},
+ 			"ubus": {
++				"file": [ "exec" ],
+ 				"luci": [ "getInitList", "getLEDs", "getTimezones", "getUSBDevices" ],
+ 				"system": [ "info" ]
+ 			},
+ 			"uci": [ "luci", "system" ]
+ 		},
+ 		"write": {
++			"file": {
++				"/usr/libexec/led-switch": [ "exec" ]
++			},
+ 			"ubus": {
++				"file": [ "exec" ],
+ 				"luci": [ "setInitAction", "setLocaltime", "setPassword" ]
+ 			},
+ 			"uci": [ "luci", "system" ]
+diff --git a/modules/luci-mod-system/root/usr/libexec/led-switch b/modules/luci-mod-system/root/usr/libexec/led-switch
+new file mode 100755
+index 0000000000..206d6f0543
+--- /dev/null
++++ b/modules/luci-mod-system/root/usr/libexec/led-switch
+@@ -0,0 +1,80 @@
++#!/bin/sh
++# Control all board LEDs with a single switch.
++# "off" snapshots the current trigger and brightness of every LED before
++# turning it off, "on" restores the snapshot. The snapshot file also makes
++# the off state persistent across reboots.
++
++LED_DIR=/sys/class/leds
++SNAPSHOT=/etc/led_switch.snapshot
++
++write_led() {
++	[ -w "$1" ] && echo "$2" > "$1" 2>/dev/null
++}
++
++led_off_all() {
++	local d
++
++	for d in "$LED_DIR"/*; do
++		[ -d "$d" ] || continue
++		write_led "$d/trigger" "none"
++		write_led "$d/brightness" "0"
++	done
++}
++
++led_snapshot() {
++	local d name trig bright
++
++	: > "$SNAPSHOT.tmp"
++	for d in "$LED_DIR"/*; do
++		[ -d "$d" ] || continue
++		name="${d##*/}"
++		trig="$(sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$d/trigger" 2>/dev/null)"
++		[ -n "$trig" ] || trig="none"
++		bright="$(cat "$d/brightness" 2>/dev/null)"
++		[ -n "$bright" ] || bright="0"
++		echo "$name $trig $bright" >> "$SNAPSHOT.tmp"
++	done
++	mv "$SNAPSHOT.tmp" "$SNAPSHOT"
++}
++
++led_restore() {
++	local d name trig bright
++
++	while read -r name trig bright; do
++		d="$LED_DIR/$name"
++		[ -d "$d" ] || continue
++		[ -n "$trig" ] && write_led "$d/trigger" "$trig"
++		[ -n "$bright" ] && write_led "$d/brightness" "$bright"
++	done < "$SNAPSHOT"
++	rm -f "$SNAPSHOT"
++}
++
++case "$1" in
++status)
++	[ -f "$SNAPSHOT" ] && echo "off" || echo "on"
++	;;
++off)
++	[ -f "$SNAPSHOT" ] || led_snapshot
++	led_off_all
++	;;
++on)
++	if [ -f "$SNAPSHOT" ]; then
++		led_restore
++	else
++		for d in "$LED_DIR"/*; do
++			[ -d "$d" ] || continue
++			write_led "$d/trigger" "none"
++			[ -r "$d/max_brightness" ] && write_led "$d/brightness" "$(cat "$d/max_brightness")"
++		done
++	fi
++	;;
++boot)
++	[ -f "$SNAPSHOT" ] && led_off_all
++	;;
++*)
++	echo "Usage: $0 {status|on|off|boot}" >&2
++	exit 1
++	;;
++esac
++
++exit 0
+diff --git a/modules/luci-mod-system/root/etc/init.d/led_switch b/modules/luci-mod-system/root/etc/init.d/led_switch
+new file mode 100755
+index 0000000000..2d14297cfc
+--- /dev/null
++++ b/modules/luci-mod-system/root/etc/init.d/led_switch
+@@ -0,0 +1,11 @@
++#!/bin/sh /etc/rc.common
++
++START=97
++
++start() {
++	/usr/libexec/led-switch boot
++}
++
++boot() {
++	/usr/libexec/led-switch boot
++}
+diff --git a/modules/luci-mod-system/root/etc/uci-defaults/99-led_switch-enable b/modules/luci-mod-system/root/etc/uci-defaults/99-led_switch-enable
+new file mode 100755
+index 0000000000..280be38ee9
+--- /dev/null
++++ b/modules/luci-mod-system/root/etc/uci-defaults/99-led_switch-enable
+@@ -0,0 +1,5 @@
++#!/bin/sh
++
++/etc/init.d/led_switch enable
++
++exit 0

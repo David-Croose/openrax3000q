@@ -1,0 +1,16 @@
+--- /tmp/UA2F.CMakeLists.orig	2026-12-20 15:46:37.173277930 +0800
++++ feeds/ua2f/CMakeLists.txt	2026-12-20 15:46:37.200278990 +0800
+@@ -1,9 +1,11 @@
+ cmake_minimum_required(VERSION 3.16)
+ project(UA2F LANGUAGES C CXX)
+ 
+-set(CMAKE_C_STANDARD 17)
++set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu17")
+ 
+-cmake_policy(SET CMP0135 NEW)
++if(POLICY CMP0135)
++    cmake_policy(SET CMP0135 NEW)
++endif()
+ 
+ OPTION(UA2F_BUILD_TESTS "Build tests" OFF)
+ OPTION(UA2F_ENABLE_COVERAGE "Enable code coverage" OFF)

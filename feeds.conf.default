@@ -6,3 +6,5 @@ src-git mihomo https://github.com/David-Croose/luci-app-mihomo.git;main
 src-git playstation2 https://github.com/David-Croose/luci-theme-playstation2.git;main
 src-git emulatorjs https://github.com/David-Croose/luci-app-emulatorjs.git;main
 src-git sakurafrp https://github.com/David-Croose/sakurafrp.git;main
+src-git ua2f git@github.com:Zxilly/UA2F.git;master
+src-git ua2f_luci git@github.com:lucikap/luci-app-ua2f.git;main
